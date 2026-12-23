@@ -1,7 +1,7 @@
 # Arara da Keila — site profissional (custo zero)
 
 Brechó de desapego da Keila: vitrine para clientes + dashboard para ela publicar
-e gerenciar as peças. Compra direto no WhatsApp da loja **(51) 98343-9093**.
+e gerenciar as peças. Compra direto no WhatsApp da loja **(XX) XXXXX-XXXX**.
 
 Arquitetura gratuita, sem hospedagem paga e sem cartão:
 
