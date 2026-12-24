@@ -122,7 +122,29 @@ create policy settings_admin_write on public.store_settings
 -- Interesses: público só registra o clique; só admin lê/apaga.
 drop policy if exists interests_public_insert on public.interests;
 create policy interests_public_insert on public.interests
-  for insert to anon, authenticated with check (true);
+  for insert to anon, authenticated
+  with check (
+    char_length(product_title) <= 90
+    and total <= 100000
+    and (product_id is null or exists (
+      select 1 from public.products
+      where id = product_id and status in ('published','reserved','sold')
+    ))
+  );
+
+-- Anti-spam: no máximo 100 interesses em 10 minutos (loja pequena, uso real fica longe disso).
+create or replace function public.interests_rate_limit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.interests where created_at > now() - interval '10 minutes') >= 100 then
+    raise exception 'rate limit';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists interests_rate_limit on public.interests;
+create trigger interests_rate_limit before insert on public.interests
+  for each row execute function public.interests_rate_limit();
 
 drop policy if exists interests_admin_read on public.interests;
 create policy interests_admin_read on public.interests
@@ -144,9 +166,12 @@ values ('product-photos', 'product-photos', true)
 on conflict (id) do update set public = true;
 
 drop policy if exists product_photos_public_read on storage.objects;
-create policy product_photos_public_read on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'product-photos');
+drop policy if exists product_photos_admin_read on storage.objects;
+-- Sem leitura/listagem pública via API: as fotos abrem pela URL pública do bucket,
+-- mas ninguém lista o acervo inteiro. Só admin lista/lê via API.
+create policy product_photos_admin_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'product-photos' and public.is_admin());
 
 drop policy if exists product_photos_admin_insert on storage.objects;
 create policy product_photos_admin_insert on storage.objects

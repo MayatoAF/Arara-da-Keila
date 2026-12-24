@@ -1,7 +1,7 @@
 import './styles.css';
 import { store, IS_DEMO } from './store/index.js';
 import { safeStorage, toast, photoUrl, onlyDigits } from './lib/util.js';
-import { header, footer } from './ui/components.js';
+import { header, footer, bagBar } from './ui/components.js';
 import { homeView, detailView, bagView, favoritesView } from './ui/storefront.js';
 import { adminShell, loginView, dashboardView, productsView, productFormView, settingsView, interestsView } from './ui/admin.js';
 
@@ -16,7 +16,7 @@ const state = {
   isAdmin: false,
   bag: safeStorage.get('arara_bag', []),
   favorites: safeStorage.get('arara_favorites', []),
-  filters: { q: '', category: '', size: '', condition: '', maxPrice: '', sort: 'recent', showSold: false },
+  filters: { q: '', category: '', size: '', condition: '', maxPrice: '', sort: 'featured', showSold: false, favOnly: false },
   adminQuery: '',
   adminStatus: '',
   photoIndex: 0,
@@ -61,6 +61,7 @@ function persistLocal() {
 
 function render() {
   const route = parseRoute();
+  document.body.classList.toggle('modal-open', route.name === 'detail' || route.name === 'bag');
   let content = '';
   const isAdminRoute = route.name.startsWith('admin');
 
@@ -71,16 +72,17 @@ function render() {
       <button class="btn btn-primary" onclick="location.reload()">Recarregar a loja</button></div></section>`;
   } else if (!state.loaded) {
     content = '<section class="section narrow"><p class="muted">Abrindo a arara…</p></section>';
-  } else if (route.name === 'home') {
-    content = homeView({ products: state.publicProducts, settings: state.settings, filters: state.filters, favorites: state.favorites });
-  } else if (route.name === 'detail') {
-    const product = state.publicProducts.find((p) => p.id === route.id)
-      || (state.isAdmin ? state.allProducts.find((p) => p.id === route.id) : null);
-    content = detailView({ product, settings: state.settings, favorites: state.favorites, bag: state.bag, photoIndex: state.photoIndex });
-  } else if (route.name === 'bag') {
-    content = bagView({ products: state.publicProducts, settings: state.settings, bag: state.bag });
+  } else if (route.name === 'home' || route.name === 'detail' || route.name === 'bag') {
+    content = homeView({ products: state.publicProducts, settings: state.settings, filters: state.filters, favorites: state.favorites, bag: state.bag });
+    if (route.name === 'detail') {
+      const product = state.publicProducts.find((p) => p.id === route.id)
+        || (state.isAdmin ? state.allProducts.find((p) => p.id === route.id) : null);
+      content += detailView({ product, settings: state.settings, favorites: state.favorites, bag: state.bag, photoIndex: state.photoIndex });
+    } else if (route.name === 'bag') {
+      content += bagView({ products: state.publicProducts, settings: state.settings, bag: state.bag });
+    }
   } else if (route.name === 'favorites') {
-    content = favoritesView({ products: state.publicProducts, favorites: state.favorites });
+    content = favoritesView({ products: state.publicProducts, favorites: state.favorites, settings: state.settings, bag: state.bag });
   } else if (isAdminRoute) {
     if (!state.user || !state.isAdmin) {
       content = state.user && !state.isAdmin
@@ -104,9 +106,12 @@ function render() {
   }
 
   app.innerHTML = `
-    ${header({ settings: state.settings, bagCount: state.bag.length, favCount: state.favorites.length, isDemo: IS_DEMO, user: state.user })}
+    ${header({ settings: state.settings, bagCount: state.bag.length, isDemo: IS_DEMO, user: state.user, isAdmin: state.isAdmin })}
     <main class="container">${content}</main>
-    ${footer({ settings: state.settings })}`;
+    ${footer({ settings: state.settings })}
+    ${!isAdminRoute && route.name !== 'bag'
+      ? bagBar({ items: state.bag.map((id) => state.publicProducts.find((p) => p.id === id)).filter(Boolean) })
+      : ''}`;
   bindForms(route);
 }
 
@@ -132,7 +137,8 @@ function bindForms(route) {
       state.filters = {
         q: data.get('q') || '', category: data.get('category') || '', size: data.get('size') || '',
         condition: data.get('condition') || '', maxPrice: data.get('maxPrice') || '',
-        sort: data.get('sort') || 'recent', showSold: data.get('showSold') === 'on',
+        sort: data.get('sort') || 'featured', showSold: data.get('showSold') === 'on',
+        favOnly: data.get('favOnly') === 'on',
       };
       const active = document.activeElement;
       const name = active?.name;
@@ -256,7 +262,31 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const { action, id } = el.dataset;
 
-  if (action === 'toggle-fav') {
+  if (action === 'close-modal') {
+    if (e.target === el) location.hash = '#/';
+  } else if (action === 'filter-category') {
+    state.filters.category = el.dataset.value || '';
+    render();
+  } else if (action === 'filter-size') {
+    state.filters.size = el.dataset.value || '';
+    render();
+  } else if (action === 'filter-favorites') {
+    state.filters.favOnly = !state.filters.favOnly;
+    render();
+  } else if (action === 'filter-hide-sold') {
+    state.filters.showSold = !state.filters.showSold;
+    render();
+  } else if (action === 'clear-filters') {
+    state.filters = { q: '', category: '', size: '', condition: '', maxPrice: '', sort: 'featured', showSold: false, favOnly: false };
+    render();
+  } else if (action === 'copy-message') {
+    const field = document.getElementById('bag-message');
+    if (field) {
+      field.select();
+      try { await navigator.clipboard.writeText(field.value); toast('Mensagem copiada.'); }
+      catch { document.execCommand?.('copy'); toast('Mensagem selecionada — é só copiar.'); }
+    }
+  } else if (action === 'toggle-fav') {
     state.favorites = state.favorites.includes(id) ? state.favorites.filter((f) => f !== id) : [...state.favorites, id];
     persistLocal(); render();
   } else if (action === 'toggle-bag') {
@@ -328,6 +358,11 @@ document.addEventListener('click', async (e) => {
     if (action === 'photo-right' && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
     render();
   }
+});
+
+document.addEventListener('keydown', (e) => {
+  const route = parseRoute();
+  if (e.key === 'Escape' && (route.name === 'detail' || route.name === 'bag')) location.hash = '#/';
 });
 
 window.addEventListener('hashchange', () => {
