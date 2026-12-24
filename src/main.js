@@ -3,7 +3,7 @@ import { store, IS_DEMO } from './store/index.js';
 import { safeStorage, toast, photoUrl, onlyDigits } from './lib/util.js';
 import { header, footer, bagBar } from './ui/components.js';
 import { homeView, detailView, bagView, favoritesView } from './ui/storefront.js';
-import { adminShell, loginView, dashboardView, productsView, productFormView, settingsView, interestsView } from './ui/admin.js';
+import { adminShell, loginView, dashboardView, productsView, productFormView, settingsView, interestsView, usersView } from './ui/admin.js';
 
 const app = document.getElementById('app');
 
@@ -23,6 +23,11 @@ const state = {
   form: null, // { product, photoItems: [{preview, saved?|file?}], error }
   loginError: '',
   settingsError: '',
+  users: [],
+  usersError: '',
+  usersLoading: false,
+  usersLoaded: false,
+  editingUserId: null,
   loaded: false,
   loadError: '',
 };
@@ -40,6 +45,7 @@ function parseRoute() {
     if (parts[1] === 'editar') return { name: 'admin-edit', id: decodeURIComponent(parts[2] || '') };
     if (parts[1] === 'config') return { name: 'admin-settings' };
     if (parts[1] === 'interesses') return { name: 'admin-interests' };
+    if (parts[1] === 'usuarios') return { name: 'admin-users' };
     return { name: 'admin' };
   }
   return { name: 'home' };
@@ -52,6 +58,18 @@ async function refreshPublic() {
 async function refreshAdmin() {
   state.allProducts = await store.listAll();
   state.interests = await store.listInterests().catch(() => []);
+}
+
+async function loadUsers() {
+  state.usersLoading = true;
+  try {
+    const data = await store.users('list');
+    state.users = data.users || [];
+    state.usersError = '';
+    state.usersLoaded = true;
+  } catch (err) { state.usersError = err.message; }
+  state.usersLoading = false;
+  render();
 }
 
 function persistLocal() {
@@ -101,6 +119,11 @@ function render() {
         inner = productFormView({ product: state.form.product, photoItems: state.form.photoItems, error: state.form.error });
       } else if (route.name === 'admin-settings') { key = 'settings'; inner = settingsView({ settings: state.settings || {}, error: state.settingsError }); }
       else if (route.name === 'admin-interests') { key = 'interests'; inner = interestsView({ interests: state.interests }); }
+      else if (route.name === 'admin-users') {
+        key = 'users';
+        if (!IS_DEMO && !state.usersLoaded && !state.usersLoading) loadUsers();
+        inner = usersView({ users: state.users, isDemo: IS_DEMO, error: state.usersError, loading: state.usersLoading, editingId: state.editingUserId, currentEmail: state.user?.email });
+      }
       content = adminShell({ route: key, user: state.user, isDemo: IS_DEMO, content: inner });
     }
   }
@@ -233,6 +256,39 @@ function bindForms(route) {
     } catch (err) { state.settingsError = err.message; }
     render();
   });
+
+  const createUser = document.getElementById('create-user-form');
+  if (createUser) createUser.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = new FormData(createUser);
+    try {
+      await store.users('create', {
+        email: data.get('email'), password: data.get('password'),
+        make_admin: data.get('make_admin') === 'on',
+      });
+      toast('Usuário cadastrado.');
+      state.usersLoaded = false;
+      await loadUsers();
+    } catch (err) { state.usersError = err.message; render(); }
+  });
+
+  document.querySelectorAll('.user-edit-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      try {
+        await store.users('update', {
+          id: form.dataset.id, email: data.get('email'),
+          password: data.get('password') || undefined,
+          is_admin: data.get('is_admin') === 'on',
+        });
+        toast('Usuário atualizado.');
+        state.editingUserId = null;
+        state.usersLoaded = false;
+        await loadUsers();
+      } catch (err) { state.usersError = err.message; render(); }
+    });
+  });
 }
 
 // Mantém o que foi digitado ao reordenar/remover fotos (a tela é redesenhada).
@@ -349,6 +405,18 @@ document.addEventListener('click', async (e) => {
     await Promise.all([refreshPublic(), refreshAdmin()]);
     toast(action === 'clear-demo' ? 'Demo limpa. Arara vazia.' : 'Peças de exemplo restauradas.');
     render();
+  } else if (action === 'user-edit') {
+    state.editingUserId = state.editingUserId === id ? null : id;
+    render();
+  } else if (action === 'user-delete') {
+    if (!confirm(`Remover o acesso de ${el.dataset.email}? A pessoa não conseguirá mais entrar no dashboard.`)) return;
+    try {
+      await store.users('delete', { id });
+      toast('Usuário removido.');
+      state.editingUserId = null;
+      state.usersLoaded = false;
+      await loadUsers();
+    } catch (err) { state.usersError = err.message; render(); }
   } else if (action.startsWith('photo-') && state.form) {
     syncFormFromDom();
     const i = Number(el.dataset.index);

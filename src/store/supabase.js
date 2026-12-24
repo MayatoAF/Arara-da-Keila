@@ -60,6 +60,19 @@ export function createSupabaseStore(url, anonKey) {
       });
       if (error) console.warn('Interesse não registrado:', error.message);
     },
+    // Gerenciamento de usuários: passa pela Edge Function admin-users,
+    // que confere no servidor se quem chamou é admin. A chave secreta
+    // nunca vem para o navegador.
+    async users(action, payload = {}) {
+      const { data, error } = await db.functions.invoke('admin-users', { body: { action, ...payload } });
+      if (error) {
+        let message = '';
+        try { message = (await error.context?.json())?.error || ''; } catch { /* corpo não-JSON */ }
+        throw new Error(message || 'Não consegui falar com o servidor de usuários. A função admin-users já foi publicada no Supabase?');
+      }
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
     async listInterests() {
       return check(await db.from('interests').select('*').order('created_at', { ascending: false }).limit(200)) || [];
     },

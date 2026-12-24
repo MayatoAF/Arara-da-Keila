@@ -1,7 +1,7 @@
 # Arara da Keila — site profissional (custo zero)
 
 Brechó de desapego da Keila: vitrine para clientes + dashboard para ela publicar
-e gerenciar as peças. Compra direto no WhatsApp da loja **(XX) XXXXX-XXXX**.
+e gerenciar as peças. Compra direto no WhatsApp da loja **(51) 98343-9093**.
 
 Arquitetura gratuita, sem hospedagem paga e sem cartão:
 
@@ -132,5 +132,19 @@ src/ui/               vitrine, dashboard e componentes
 src/store/            demonstração local × Supabase ao vivo
 src/lib/              utilidades, compressão de fotos, peças de exemplo
 supabase/schema.sql   banco, segurança (RLS) e fotos — rode uma vez
+supabase/functions/   função admin-users (gerenciar usuários do dashboard)
 public/               favicon, _redirects e _headers do Cloudflare
 ```
+
+## Usuários do dashboard (aba Usuários)
+
+No dashboard, a aba **Usuários** cadastra, edita e remove quem pode entrar
+(e-mail, senha e se a pessoa é admin da loja) — sem mexer em SQL.
+
+Para funcionar, a função `admin-users` precisa estar publicada no Supabase
+(**Edge Functions → admin-users**). É ela que guarda a chave secreta no
+servidor e confere, a cada pedido, se quem chamou está logado e é admin.
+A chave secreta nunca vai para o site nem para o GitHub. Quem é admin pode
+publicar peças e gerenciar usuários, então compartilhe senhas só por canal
+seguro. A loja sempre mantém pelo menos um admin, e ninguém remove o
+próprio acesso por essa tela.

@@ -474,3 +474,12 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; }
   .card-body { padding: 12px; }
   .price { font-size: 21px; }
 }
+
+/* usuários do dashboard */
+.user-list { display: grid; gap: 12px; margin-top: 12px; }
+.user-card { padding: 18px 20px; }
+.user-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: start; justify-content: space-between; }
+.user-head strong { overflow-wrap: anywhere; }
+.user-head .badge { margin-left: 8px; }
+.user-head p { margin: 6px 0 0; font-size: .88rem; }
+.user-edit-form { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border); }

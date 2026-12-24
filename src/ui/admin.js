@@ -13,6 +13,7 @@ export function adminShell({ route, user, isDemo, content }) {
         ${link('#/admin/produtos', 'Publicações', 'products')}
         ${link('#/admin/novo', 'Nova peça', 'new')}
         ${link('#/admin/interesses', 'Interesses', 'interests')}
+        ${link('#/admin/usuarios', 'Usuários', 'users')}
         ${link('#/admin/config', 'Configurações', 'settings')}
         <a href="#/">Ver a loja</a>
         <button class="link-btn" data-action="sign-out">Sair</button>
@@ -184,4 +185,62 @@ export function interestsView({ interests }) {
         <td>${i.source === 'bag' ? 'Sacola' : 'Peça'}</td></tr>`).join('')}
       </tbody></table></div>`
     : emptyState('Nenhum interesse ainda', 'Quando alguém clicar para comprar no WhatsApp, aparece aqui.')}`;
+}
+
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca');
+
+export function usersView({ users, isDemo, error, loading, editingId, currentEmail }) {
+  const head = `
+    <div class="section-head"><h2>Usuários</h2></div>
+    <p class="muted">Quem pode entrar no dashboard da loja. Quem é admin pode publicar peças e gerenciar usuários. Compartilhe a senha com a pessoa por um canal seguro.</p>`;
+  if (isDemo) {
+    return `${head}
+    <div class="panel" style="margin-top:16px">
+      <h3>Só na loja ao vivo</h3>
+      <p>Na demonstração local não há usuários de verdade. Na loja publicada, aqui você cadastra, edita e remove quem pode entrar no dashboard — sem mexer em SQL.</p>
+    </div>`;
+  }
+  return `${head}
+    ${error ? `<p class="error" role="alert" style="margin-top:12px">${esc(error)}</p>` : ''}
+
+    <form id="create-user-form" class="form panel">
+      <h3>Cadastrar usuário</h3>
+      <div class="form-grid">
+        <label>E-mail<input type="email" name="email" required placeholder="pessoa@email.com" autocomplete="off" /></label>
+        <label>Senha (mín. 8 caracteres)<input type="text" name="password" required minlength="8" placeholder="Senha que a pessoa vai usar" autocomplete="off" /></label>
+      </div>
+      <label class="check"><input type="checkbox" name="make_admin" checked /> Pode gerenciar a loja (admin)</label>
+      <div class="actions"><button class="btn btn-primary" type="submit">Cadastrar usuário</button></div>
+    </form>
+
+    <h3 style="margin:24px 0 0">Quem já tem acesso</h3>
+    ${loading ? '<p class="muted">Carregando usuários…</p>'
+      : users.length ? `<div class="user-list">${users.map((u) => `
+      <article class="panel user-card">
+        <div class="user-head">
+          <div>
+            <strong>${esc(u.email)}</strong>
+            ${u.is_admin ? '<span class="badge badge-published">Admin</span>' : '<span class="badge badge-draft">Sem acesso à loja</span>'}
+            ${currentEmail && u.email?.toLowerCase() === currentEmail.toLowerCase() ? '<span class="badge badge-draft">Você</span>' : ''}
+            <p class="muted">Criado em ${fmtDate(u.created_at)} · Último acesso: ${fmtDate(u.last_sign_in_at)}</p>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-small" data-action="user-edit" data-id="${esc(u.id)}">${editingId === u.id ? 'Fechar' : 'Editar'}</button>
+            <button class="btn btn-small btn-danger" data-action="user-delete" data-id="${esc(u.id)}" data-email="${esc(u.email)}">Remover</button>
+          </div>
+        </div>
+        ${editingId === u.id ? `
+        <form class="form user-edit-form" data-id="${esc(u.id)}">
+          <div class="form-grid">
+            <label>E-mail<input type="email" name="email" required value="${esc(u.email)}" autocomplete="off" /></label>
+            <label>Nova senha (deixe vazio para manter)<input type="text" name="password" minlength="8" placeholder="Nova senha" autocomplete="off" /></label>
+          </div>
+          <label class="check"><input type="checkbox" name="is_admin" ${u.is_admin ? 'checked' : ''} /> Pode gerenciar a loja (admin)</label>
+          <div class="actions">
+            <button class="btn btn-primary" type="submit">Salvar alterações</button>
+            <button class="btn btn-ghost" type="button" data-action="user-edit" data-id="${esc(u.id)}">Cancelar</button>
+          </div>
+        </form>` : ''}
+      </article>`).join('')}</div>`
+      : '<p class="muted">Nenhum usuário encontrado.</p>'}`;
 }

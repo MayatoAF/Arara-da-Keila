@@ -57,6 +57,7 @@ export function createLocalStore() {
       safeStorage.set(K.settings, DEMO_SETTINGS);
       safeStorage.set(K.interests, []);
     },
+    async users() { throw new Error('Usuários só existem na loja ao vivo.'); },
     auth: {
       async currentUser() { return safeStorage.get(K.session, null); },
       async signIn() {
