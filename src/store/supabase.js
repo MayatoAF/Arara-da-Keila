@@ -64,13 +64,28 @@ export function createSupabaseStore(url, anonKey) {
     // que confere no servidor se quem chamou é admin. A chave secreta
     // nunca vem para o navegador.
     async users(action, payload = {}) {
-      const { data, error } = await db.functions.invoke('admin-users', { body: { action, ...payload } });
-      if (error) {
-        let message = '';
-        try { message = (await error.context?.json())?.error || ''; } catch { /* corpo não-JSON */ }
-        throw new Error(message || 'Não consegui falar com o servidor de usuários. A função admin-users já foi publicada no Supabase?');
+      // fetch direto (sem functions.invoke) para não enviar o header
+      // x-client-info, que a função não libera no CORS e o navegador bloqueia.
+      const { data: sessionData } = await db.auth.getSession();
+      const token = sessionData.session?.access_token;
+      let res;
+      try {
+        res = await fetch(`${url}/functions/v1/admin-users`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: anonKey,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ action, ...payload }),
+        });
+      } catch {
+        throw new Error('Não consegui falar com o servidor de usuários. Confira sua conexão e tente de novo.');
       }
-      if (data?.error) throw new Error(data.error);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.error) {
+        throw new Error(data?.error || 'Não consegui falar com o servidor de usuários. A função admin-users já foi publicada no Supabase?');
+      }
       return data;
     },
     async listInterests() {
