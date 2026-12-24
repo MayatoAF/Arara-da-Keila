@@ -26,10 +26,11 @@ function json(body: unknown, status = 200): Response {
 }
 const fail = (error: string, status = 400) => json({ error }, status);
 
-const serviceHeaders = {
+// Chave secreta nova (sb_secret_...) vai só no apikey; Bearer só para JWT antigo.
+const serviceHeaders: Record<string, string> = {
   apikey: SERVICE_KEY,
-  Authorization: `Bearer ${SERVICE_KEY}`,
   'Content-Type': 'application/json',
+  ...(SERVICE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
 };
 
 async function api(path: string, init: RequestInit = {}): Promise<{ status: number; data: any }> {

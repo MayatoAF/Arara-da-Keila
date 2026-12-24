@@ -62,6 +62,7 @@ async function refreshAdmin() {
 
 async function loadUsers() {
   state.usersLoading = true;
+  state.usersError = '';
   try {
     const data = await store.users('list');
     state.users = data.users || [];
